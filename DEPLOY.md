@@ -106,44 +106,47 @@ Masih di halaman Configure Project, buka **Environment Variables**. Tambahkan sa
 | `ENCRYPTION_KEY` | Secret baris 3 | ✅ |
 | `CRON_SECRET` | Secret baris 4 | ✅ |
 | `APP_URL` | `https://<nama-project>.vercel.app` — lihat catatan di bawah tabel | ✅ (disarankan) |
-| `SMTP_FROM` | `KosMan <noreply@domain-anda.com>` | opsional |
-| `RESEND_API_KEY` | API key Resend | opsional |
+| `SMTP_FROM` | `KosMan <noreply@domain-anda.com>` — domain harus terverifikasi di Resend | opsional |
+| `RESEND_API_KEY` | API key Resend | opsional (wajib untuk email) |
 | `CLOUDINARY_CLOUD_NAME` | Nama cloud Cloudinary | opsional |
 | `CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset | opsional |
-| `MAX_UPLOAD_MB` | `5` (default) | opsional |
+| `MAX_UPLOAD_MB` | `3` (default) | opsional |
 
 **Catatan `APP_URL`:**
 - Sebelum deploy pertama, URL belum tahu. Boleh dikosongkan sementara — kode otomatis memakai `VERCEL_URL`.
 - Setelah deploy sukses, isi dengan URL asli, lalu **Redeploy** agar tautan reset password di email mengarah ke domain produksi.
 
 **Catatan `CRON_SECRET`:**
-- Kalau dikosongkan, endpoint cron hanya mengandalkan user-agent `vercel-cron/`. Sebaiknya tetap diisi.
+- Wajib diisi. Request tanpa `Authorization: Bearer <secret>` ditolak; user-agent tidak dipercaya.
+
+**Catatan `RESEND_API_KEY`:**
+- Tanpa nilai ini, tidak ada email yang dikirim (reset password, tagihan, reminder, tiket). API tetap membalas sukses agar keberadaan akun tidak bocor.
+- Cek status di halaman **Pengaturan** → banner “Email transaksional”. Di development, halaman **Lupa password** juga menampilkan peringatan.
+- `APP_URL` harus diisi dengan domain produksi agar tautan reset tidak mengarah ke `localhost`.
 
 ---
 
 ## 5. Deploy & verifikasi pertama
 
 1. Klik **Deploy**. Tunggu sekitar 1–3 menit.
-2. Buka `https://<nama-project>.vercel.app/login`.
-3. Login dengan:
-   - Email: `owner@kosman.id`
-   - Password: `Admin123`
+2. Buka `https://<nama-project>.vercel.app/register` dan buat akun owner pertama.
+3. Login dengan email/password yang baru dibuat.
 
-> Request pertama memicu migrasi + seed, jadi bisa memakan 5–15 detik. Kalau muncul 500/timeout, **refresh sekali**, lalu cek **Deployments → latest → Runtime Logs** bila masih gagal.
+> Seed demo (`owner@kosman.id` / `Admin123`) **tidak jalan di produksi** kecuali `SEED_PASSWORD` diisi secara sadar. Request pertama tetap memicu migrasi, jadi bisa memakan 5–15 detik. Kalau muncul 500/timeout, **refresh sekali**, lalu cek **Deployments → latest → Runtime Logs** bila masih gagal.
 
 ### Cek isi database di Neon SQL Editor
 
 ```sql
-SELECT count(*) AS users FROM users;        -- harus 5
-SELECT count(*) AS properties FROM properties; -- harus 2
-SELECT count(*) AS invoices FROM invoices;  -- harus 3
+SELECT count(*) AS users FROM users;        -- minimal 1 (owner hasil register)
+SELECT count(*) AS properties FROM properties;
+SELECT count(*) AS invoices FROM invoices;
 ```
 
 ### Cek API via PowerShell
 
 ```powershell
 $base = 'https://<nama-project>.vercel.app'
-$login = Invoke-RestMethod -Uri "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"owner@kosman.id","password":"Admin123"}'
+$login = Invoke-RestMethod -Uri "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"owner@domain-anda.com","password":"PasswordKuatAnda123"}'
 $login.success                       # True
 $token = $login.data.access_token
 Invoke-RestMethod -Uri "$base/api/v1/dashboard" -Headers @{ Authorization = "Bearer $token" }
@@ -151,23 +154,9 @@ Invoke-RestMethod -Uri "$base/api/v1/dashboard" -Headers @{ Authorization = "Bea
 
 ---
 
-## 6. Ganti password seed (wajib)
+## 6. Akun portal penyewa
 
-Halaman ubah password di UI saat ini hanya ada di portal penyewa, jadi untuk **owner/manager** pakai API:
-
-```powershell
-$base = 'https://<nama-project>.vercel.app'
-
-$login = Invoke-RestMethod -Uri "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"owner@kosman.id","password":"Admin123"}'
-$token = $login.data.access_token
-
-Invoke-RestMethod -Uri "$base/api/v1/auth/change-password" -Method Post `
-  -Headers @{ Authorization = "Bearer $token" } `
-  -ContentType 'application/json' `
-  -Body '{"old_password":"Admin123","new_password":"GantiDenganPasswordKuat123!"}'
-```
-
-Ulangi untuk `manager@kosman.id` dan akun penyewa jika dipakai. Atau buat user baru lewat menu **Users** (`/users`) lalu nonaktifkan user seed.
+Saat membuat penyewa dengan **Buat akun portal**, kosongkan password untuk mendapatkan password sementara acak. Password hanya ditampilkan sekali dan wajib diganti saat login pertama. Hindari memakai password bawaan yang sama untuk semua penyewa.
 
 ---
 

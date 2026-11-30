@@ -1,5 +1,5 @@
 import { config } from '@/lib/server/config'
-import { checkPassword, decrypt, hashPassword, randomToken, sha256 } from '@/lib/server/crypto'
+import { checkPassword, hashPassword, randomToken, sha256 } from '@/lib/server/crypto'
 import { exec, query, queryOne, scalar, withTx } from '@/lib/server/db'
 import { badRequest, conflict, forbidden, internal, notFound, unauthorized, type Paginated, type Pagination } from '@/lib/server/http'
 import { accessToken, refreshToken, verifyToken } from '@/lib/server/jwt'
@@ -102,7 +102,7 @@ export async function refresh(rawToken: string): Promise<TokenPair> {
   )
   if (!valid) throw unauthorized('Refresh token tidak valid atau sudah kedaluwarsa')
   const user = await queryOne(`SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL`, [claims.uid])
-  if (!user) throw unauthorized('User tidak ditemukan')
+  if (!user || user.status !== 'aktif') throw unauthorized('Akun tidak aktif')
   const access = await accessToken(user.id, user.role, user.owner_id)
   const nextRefresh = await refreshToken(user.id, user.role, user.owner_id)
   await withTx(async (tx) => {
@@ -150,7 +150,7 @@ export async function resetPassword(raw: string, password: string): Promise<void
   )
   if (!rows.length) throw badRequest('Tautan reset tidak valid atau sudah kedaluwarsa')
   await withTx(async (tx) => {
-    await tx.exec(`UPDATE users SET password_hash=$1, failed_login=0, locked_until=NULL WHERE id=$2`, [hash, rows[0].user_id])
+    await tx.exec(`UPDATE users SET password_hash=$1, failed_login=0, locked_until=NULL, password_rotation_required=FALSE WHERE id=$2`, [hash, rows[0].user_id])
     await tx.exec(`UPDATE password_resets SET used=TRUE WHERE token_hash=$1`, [sha256(String(raw))])
     await tx.exec(`UPDATE refresh_tokens SET revoked=TRUE WHERE user_id=$1`, [rows[0].user_id])
   })
@@ -182,7 +182,7 @@ export async function changePassword(userId: string, oldPassword: string, newPas
     throw badRequest('Password lama tidak sesuai')
   }
   const hash = await hashPassword(String(newPassword))
-  await exec(`UPDATE users SET password_hash=$1 WHERE id=$2`, [hash, userId])
+  await exec(`UPDATE users SET password_hash=$1, password_rotation_required=FALSE WHERE id=$2`, [hash, userId])
 }
 
 export async function listUsers(q: Pagination, search: string, ownerID: string): Promise<Paginated<any>> {
@@ -210,8 +210,8 @@ export async function createUser(input: any, ownerID: string) {
 }
 
 export async function updateUser(id: string, input: any, ownerID: string, actorID: string) {
-  const existing = await queryOne<{ role: string; owner_id: string | null }>(
-    `SELECT role, owner_id FROM users WHERE id=$1 AND deleted_at IS NULL`,
+  const existing = await queryOne<{ role: string; owner_id: string | null; status: string }>(
+    `SELECT role, owner_id, status FROM users WHERE id=$1 AND deleted_at IS NULL`,
     [id],
   )
   if (!existing || (ownerID && String(existing.owner_id) !== String(ownerID))) {
@@ -223,7 +223,7 @@ export async function updateUser(id: string, input: any, ownerID: string, actorI
   }
   const role = String(input?.role || existing.role)
   if (!['manager', 'tenant'].includes(role)) throw badRequest('Role hanya boleh Manager atau Penyewa')
-  const status = input?.status || 'aktif'
+  const status = input?.status || existing.status
   const row = await queryOne(`UPDATE users SET nama=$1, no_hp=$2, role=$3, status=$4 WHERE id=$5 RETURNING *`, [
     input?.nama,
     optional(input?.no_hp),
@@ -232,6 +232,7 @@ export async function updateUser(id: string, input: any, ownerID: string, actorI
     id,
   ])
   if (!row) throw notFound('User tidak ditemukan')
+  await exec(`UPDATE refresh_tokens SET revoked=TRUE WHERE user_id=$1`, [id])
   return publicUser(row)
 }
 
@@ -249,6 +250,5 @@ export async function deleteUser(id: string, ownerID: string, actorID: string): 
   }
   const affected = await exec(`UPDATE users SET deleted_at=now(), status='nonaktif' WHERE id=$1 AND deleted_at IS NULL`, [id])
   if (!affected) throw notFound('User tidak ditemukan')
+  await exec(`UPDATE refresh_tokens SET revoked=TRUE WHERE user_id=$1`, [id])
 }
-
-export { decrypt }

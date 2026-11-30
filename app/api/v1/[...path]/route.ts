@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { config } from '@/lib/server/config'
-import { body, created, fail, forbidden, list, meta, noContent, ok, pagination, unauthorized, type Pagination } from '@/lib/server/http'
+import { assertProductionSecrets, config } from '@/lib/server/config'
+import { badRequest, body, created, fail, forbidden, list, meta, noContent, notFound, ok, pagination, unauthorized, type Pagination } from '@/lib/server/http'
 import { verifyToken, type Claims } from '@/lib/server/jwt'
+import { mailConfigured } from '@/lib/server/notify'
 import * as auth from '@/lib/services/auth'
 import * as properties from '@/lib/services/property'
 import * as rooms from '@/lib/services/room'
@@ -13,7 +14,7 @@ import * as tickets from '@/lib/services/ticket'
 import * as notifications from '@/lib/services/notification'
 import * as settings from '@/lib/services/setting'
 import * as reports from '@/lib/services/report'
-import { ensureDatabase } from '@/lib/server/db'
+import { ensureDatabase, queryOne } from '@/lib/server/db'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -50,6 +51,9 @@ const ownerScope = (ctx: Ctx) =>
   ctx.principal.role === 'super_admin' ? '' : ctx.principal.owner_id || ctx.principal.uid
 /** ID owner untuk pembuatan data — tidak pernah kosong. */
 const ownerWrite = (ctx: Ctx) => ctx.principal.owner_id || ctx.principal.uid
+
+// ---------------------------------------------------------------- status (public)
+route('GET', '/app/status', 'public', async () => ok({ mail_configured: mailConfigured() }))
 
 // ---------------------------------------------------------------- auth (public)
 route('POST', '/auth/register', 'public', async ({ data }) => created(await auth.register(data)))
@@ -239,12 +243,10 @@ route('GET', '/tenants', 'ops', async (ctx) => {
 })
 route('POST', '/tenants', 'ops', async (ctx) => created(await tenants.createTenant(ctx.data, ownerWrite(ctx))))
 route('GET', '/tenants/:id/history', 'ops', async (ctx) => ok(await tenants.tenantHistory(p(ctx), ownerScope(ctx))))
-route('POST', '/tenants/:id/portal-user', 'ops', async (ctx) =>
-  ok({
-    user_id: await tenants.ensurePortalUser(p(ctx), v(ctx.data?.password), ownerScope(ctx)),
-    message: 'Akun portal penyewa siap digunakan',
-  }),
-)
+route('POST', '/tenants/:id/portal-user', 'ops', async (ctx) => {
+  const result = await tenants.ensurePortalUser(p(ctx), v(ctx.data?.password), ownerScope(ctx))
+  return ok({ ...result, message: 'Akun portal penyewa siap digunakan' })
+})
 route('GET', '/tenants/:id', 'ops', async (ctx) => ok(await tenants.getTenant(p(ctx), ownerScope(ctx))))
 route('PUT', '/tenants/:id', 'ops', async (ctx) => ok(await tenants.updateTenant(p(ctx), ctx.data, ownerScope(ctx))))
 route('PATCH', '/tenants/:id/status', 'ops', async (ctx) =>
@@ -302,6 +304,7 @@ route('GET', '/reports/:kind', 'ops', async (ctx) =>
 
 // -------------------------------------------------------------------- settings
 route('GET', '/settings', 'owner', async (ctx) => ok(await settings.getSettings(ownerWrite(ctx))))
+route('GET', '/settings/mail-status', 'owner', async () => ok({ configured: mailConfigured(), provider: 'resend' }))
 route('GET', '/settings/banks', 'owner', async (ctx) => ok(await settings.listBanks(ownerWrite(ctx))))
 route('POST', '/settings/banks', 'owner', async (ctx) => created(await settings.createBank(ownerWrite(ctx), ctx.data)))
 route('DELETE', '/settings/banks/:id', 'owner', async (ctx) => {
@@ -314,11 +317,16 @@ route('PUT', '/settings/:key', 'owner', async (ctx) => {
 })
 
 // ---------------------------------------------------------------------- upload
-route('POST', '/upload', 'auth', async ({ req, data }) => {
+const allowedUploadTypes = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf',
+])
+
+route('POST', '/upload', 'auth', async ({ req }) => {
   const form = await req.formData()
   const file = form.get('file')
-  if (!(file instanceof File)) throw new Error('Berkas tidak ditemukan')
-  if (file.size > config.maxUploadBytes) throw new Error('Ukuran berkas terlalu besar')
+  if (!(file instanceof File)) throw badRequest('Berkas tidak ditemukan')
+  if (!allowedUploadTypes.has(file.type)) throw badRequest('Jenis berkas tidak diizinkan')
+  if (file.size > config.maxUploadBytes) throw badRequest('Ukuran berkas terlalu besar')
   const url = await saveUpload(file)
   return created({ url, nama: file.name })
 })
@@ -374,7 +382,16 @@ async function principal(req: NextRequest): Promise<Claims | null> {
   const header = req.headers.get('authorization') || ''
   if (!header.toLowerCase().startsWith('bearer ')) return null
   const claims = await verifyToken(header.slice(7).trim(), config.jwtSecret)
-  return claims?.typ === 'access' ? claims : null
+  if (!claims || claims.typ !== 'access') return null
+
+  // Role dan status diambil dari DB: token lama tidak boleh menyimpan akses
+  // yang sudah dicabut.
+  const user = await queryOne<{ role: Claims['role']; owner_id: string | null; status: string; deleted_at: string | null }>(
+    `SELECT role::text AS role, owner_id::text AS owner_id, status, deleted_at FROM users WHERE id=$1`,
+    [claims.uid],
+  )
+  if (!user || user.status !== 'aktif' || user.deleted_at) return null
+  return { ...claims, role: user.role, owner_id: user.owner_id || '' }
 }
 
 function authorize(access: Access, user: Claims | null) {
@@ -418,11 +435,12 @@ export async function DELETE(request: NextRequest, { params }: { params: { path:
 
 async function dispatch(request: NextRequest, segments: string[]): Promise<Response> {
   try {
+    assertProductionSecrets()
     await ensureDatabase()
     const url = new URL(request.url)
     const path = `/${(segments ?? []).join('/')}`
     const match = compiled.find((item) => item.method === request.method && item.regex.test(path))
-    if (!match) return fail(new Error('Endpoint tidak ditemukan'))
+    if (!match) throw notFound('Endpoint tidak ditemukan')
 
     const user = await principal(request)
     authorize(match.access, user)

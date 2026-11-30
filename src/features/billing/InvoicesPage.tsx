@@ -170,6 +170,9 @@ export default function InvoicesPage() {
           <Field label="Kontrak" required>
             <Select value={form.kontrak_id} onChange={(event) => set('kontrak_id', event.target.value)} disabled={Boolean(editing)}>
               <option value="">Pilih kontrak…</option>
+              {editing && !(contracts.data?.items ?? []).some((contract) => contract.id === editing.kontrak_id) && (
+                <option value={editing.kontrak_id}>Kontrak yang dipilih sebelumnya</option>
+              )}
               {(contracts.data?.items ?? []).map((contract) => (
                 <option key={contract.id} value={contract.id}>{contract.nomor_kontrak} · {contract.nama_penyewa ?? ''}</option>
               ))}

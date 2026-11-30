@@ -81,7 +81,7 @@ export default function AppShell() {
           </button>
           <button className="text-slate-400 lg:hidden" onClick={() => setOpen(false)} aria-label="Tutup menu"><X className="h-5 w-5" /></button>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        <nav data-lenis-prevent className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navItems.filter((item) => item.roles.includes(role)).map((item) => (
             <NavLink key={item.to} to={item.to} className={linkClass} onClick={() => setOpen(false)} end={item.to === '/portal'}>
               {item.icon}

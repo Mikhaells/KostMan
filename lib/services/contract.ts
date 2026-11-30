@@ -110,7 +110,7 @@ export async function createContract(createdBy: string, input: any, ownerID: str
   const price = Number(input?.harga_sewa ?? 0) > 0 ? Number(input.harga_sewa) : Number(room.harga_bulanan ?? 0)
   const deposit = Number(input?.deposit ?? 0) > 0 ? Number(input.deposit) : Number(room.deposit ?? 0)
 
-  const number = await nextNumber('contracts', 'nomor_kontrak', `KTR-${yyyymm(start)}-`, ownerID)
+  const number = await nextNumber('contracts', `KTR-${yyyymm(start)}-`)
 
   let created: any
   try {
@@ -161,7 +161,7 @@ export async function renewContract(id: string, newEnd: string, createdBy: strin
   const room = await queryOne(roomSql, roomArgs)
   if (!room) throw internalError(new Error('Kamar tidak ditemukan'))
 
-  const number = await nextNumber('contracts', 'nomor_kontrak', `KTR-${yyyymm(start)}-`, ownerID)
+  const number = await nextNumber('contracts', `KTR-${yyyymm(start)}-`)
 
   const newId = await withTx(async (tx) => {
     await tx.exec(`UPDATE contracts SET status='diperpanjang' WHERE id=$1`, [old.id])
@@ -204,33 +204,66 @@ export async function terminateContract(id: string, status: string, note: string
     ? `${String(contract.catatan)} | ${noteText}`
     : noteText
 
-  try {
-    await queryOne(
-      `UPDATE contracts SET status=$1, catatan=$2 WHERE id=$3 RETURNING *`,
-      [finalStatus, optional(catatan), id],
+  // Kontrak hasil perpanjangan menyimpan catatan "Perpanjangan dari <nomor>".
+  // Saat dibatalkan, kontrak lama harus aktif kembali — bukan tetap "diperpanjang".
+  const parentNumber = finalStatus === 'batal'
+    ? /^Perpanjangan dari\s+(.+)$/.exec(String(contract.catatan ?? ''))?.[1]?.trim()
+    : undefined
+  let parent: any = null
+  if (parentNumber) {
+    parent = await queryOne(
+      `SELECT * FROM contracts
+       WHERE nomor_kontrak=$1 AND owner_id IS NOT DISTINCT FROM $2
+         AND penyewa_id=$3 AND kamar_id=$4 AND status='diperpanjang'
+       ORDER BY created_at DESC LIMIT 1`,
+      [parentNumber, contract.owner_id, contract.penyewa_id, contract.kamar_id],
     )
+  }
+
+  try {
+    await withTx(async (tx) => {
+      await tx.exec(`UPDATE contracts SET status=$1, catatan=$2 WHERE id=$3`, [finalStatus, optional(catatan), id])
+      if (parent) {
+        const restoreNote = `Perpanjangan dibatalkan${noteText ? ` (${noteText})` : ''}`
+        await tx.exec(
+          `UPDATE contracts
+           SET status='aktif',
+               catatan = CASE WHEN catatan IS NULL OR catatan='' THEN $1 ELSE catatan || ' | ' || $1 END
+           WHERE id=$2`,
+          [restoreNote, parent.id],
+        )
+      }
+    })
   } catch (error) {
     throw internalError(error)
   }
 
-  await exec(`UPDATE rooms SET status='kosong' WHERE id=$1`, [contract.kamar_id]).catch(() => undefined)
+  // Hitung ulang setelah rollback. Jika kontrak lama sudah aktif lagi,
+  // kamar tetap terisi dan penyewa tidak boleh dinonaktifkan.
   const otherActive = Number((await scalar<number>(
     `SELECT count(*) FROM contracts WHERE penyewa_id=$1 AND status='aktif'`,
     [contract.penyewa_id],
   )) ?? 0)
   if (otherActive === 0) {
+    await exec(`UPDATE rooms SET status='kosong' WHERE id=$1`, [contract.kamar_id]).catch(() => undefined)
     await exec(`UPDATE tenants SET status='nonaktif' WHERE id=$1`, [contract.penyewa_id]).catch(() => undefined)
+  } else {
+    await exec(`UPDATE rooms SET status='terisi' WHERE id=$1`, [contract.kamar_id]).catch(() => undefined)
   }
   return getContract(id, ownerID)
 }
 
-/** Job harian: kontrak aktif yang akan berakhir dalam <days> hari. */
-export async function expiringContracts(days: number): Promise<any[]> {
+/** Job harian: kontrak aktif yang akan berakhir dalam <days> hari, opsional per owner. */
+export async function expiringContracts(days: number, ownerID = ''): Promise<any[]> {
+  const args: unknown[] = [days]
+  if (ownerID) args.push(ownerID)
   return query(
     `SELECT c.*, t.nama_lengkap AS nama_penyewa FROM contracts c
      JOIN tenants t ON t.id=c.penyewa_id
-     WHERE c.status='aktif' AND c.tanggal_selesai BETWEEN now()::date AND (now() + ($1 || ' days')::interval)::date`,
-    [days],
+     WHERE c.status='aktif'
+       AND c.tanggal_selesai BETWEEN now()::date AND (now() + ($1 || ' days')::interval)::date
+       ${ownerID ? 'AND c.owner_id=$2' : ''}`,
+    args,
   )
 }
 

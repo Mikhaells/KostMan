@@ -9,6 +9,7 @@ export interface User {
   no_hp?: string | null
   status: string
   created_at: string
+  password_rotation_required?: boolean
 }
 
 export interface LoginResponse {

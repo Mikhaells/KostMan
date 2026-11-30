@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { BrowserRouter } from 'react-router-dom'
 import App from '@/src/App'
+import SmoothScroll from '@/src/components/layout/SmoothScroll'
 import { Toaster } from '@/src/components/ui'
 import '@/src/index.css'
+import 'lenis/dist/lenis.css'
 
 export default function Spa() {
   const [client] = useState(
@@ -20,8 +22,10 @@ export default function Spa() {
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <App />
-        <Toaster />
+        <SmoothScroll>
+          <App />
+          <Toaster />
+        </SmoothScroll>
       </BrowserRouter>
     </QueryClientProvider>
   )

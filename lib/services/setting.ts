@@ -105,3 +105,21 @@ export async function deleteBank(ownerID: string, id: string): Promise<void> {
   const affected = await exec(`DELETE FROM bank_accounts WHERE id=$1 AND owner_id=$2`, [id, ownerID])
   if (!affected) throw notFound('Rekening tidak ditemukan')
 }
+
+/** Satu setting untuk dipakai cron, tanpa mengambil semua key. */
+export async function getSettingValue(ownerID: string, key: string): Promise<any> {
+  const row = await queryOne<{ value: string }>(
+    `SELECT value::text AS value FROM settings WHERE owner_id=$1 AND key=$2`,
+    [ownerID, key],
+  )
+  return parseValue(row?.value ?? defaultSettings[key] ?? {})
+}
+
+/** Owner yang pengingatnya dijalankan cron. */
+export async function reminderOwners(): Promise<string[]> {
+  const rows = await query<{ id: string }>(
+    `SELECT id::text AS id FROM users
+     WHERE role IN ('owner','super_admin') AND deleted_at IS NULL AND status='aktif'`,
+  )
+  return rows.map((row) => row.id)
+}

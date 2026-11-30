@@ -25,5 +25,19 @@ export const config = {
   smtpFrom: env('SMTP_FROM', 'KosMan <noreply@kosman.id>'),
   cloudinaryCloudName: env('CLOUDINARY_CLOUD_NAME'),
   cloudinaryUploadPreset: env('CLOUDINARY_UPLOAD_PRESET'),
-  maxUploadBytes: intEnv('MAX_UPLOAD_MB', 5) * 1024 * 1024,
+  maxUploadBytes: intEnv('MAX_UPLOAD_MB', 3) * 1024 * 1024,
+}
+
+/**
+ * Dipanggil saat request, bukan saat import, supaya `next build` tidak gagal
+ * ketika env var produksi belum tersedia di mesin build.
+ */
+export function assertProductionSecrets(): void {
+  if (process.env.NODE_ENV !== 'production') return
+  const required = ['JWT_SECRET', 'JWT_REFRESH_SECRET', 'ENCRYPTION_KEY', 'CRON_SECRET'] as const
+  const missing = required.filter((key) => !env(key))
+  if (missing.length) {
+    console.error('[config] Environment wajib belum diisi:', missing.join(', '))
+    throw new Error('Konfigurasi server belum lengkap')
+  }
 }
