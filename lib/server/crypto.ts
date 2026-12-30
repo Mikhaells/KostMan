@@ -23,6 +23,13 @@ export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url')
 }
 
+/** Password sementara yang unik: 10 karakter, selalu mengandung huruf dan angka. */
+export function randomPassword(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+  const bytes = randomBytes(9)
+  return `K7${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('')}`
+}
+
 function key(secret: string): Buffer {
   return createHash('sha256').update(secret).digest()
 }
@@ -51,7 +58,3 @@ export function decrypt(encoded: string, secret = config.encryptionKey): string 
   }
 }
 
-export function maskNIK(nik: string): string {
-  if (nik.length <= 8) return '*'.repeat(nik.length)
-  return nik.slice(0, 4) + '*'.repeat(nik.length - 8) + nik.slice(-4)
-}

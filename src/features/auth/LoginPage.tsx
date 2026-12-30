@@ -18,7 +18,9 @@ export default function LoginPage() {
     mutationFn: () => api.post<LoginResponse>('/auth/login', { email, password }),
     onSuccess: (data) => {
       setSession(data)
-      navigate(data.user.role === 'tenant' ? '/portal' : '/dashboard', { replace: true })
+      navigate(data.user.password_rotation_required
+        ? '/ganti-password'
+        : data.user.role === 'tenant' ? '/portal' : '/dashboard', { replace: true })
     },
   })
 

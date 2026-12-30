@@ -23,6 +23,7 @@ export default function SettingsPage() {
   const queryClient = useQueryClient()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsMap>('/settings') })
   const banks = useQuery({ queryKey: ['settings', 'banks'], queryFn: () => api.get<BankAccount[]>('/settings/banks') })
+  const mailStatus = useQuery({ queryKey: ['settings', 'mail-status'], queryFn: () => api.get<{ configured: boolean }>('/settings/mail-status') })
 
   const [denda, setDenda] = useState({ nominal: '10000', grace_period: '3' })
   const [reminder, setReminder] = useState({ invoice_h: '3', kontrak_h: '7' })
@@ -78,6 +79,15 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Pengaturan" subtitle="Atur denda, reminder, format dokumen, dan rekening pembayaran." />
 
+      {mailStatus.data && (
+        <div className={`mb-5 rounded-lg border px-4 py-3 text-sm ${mailStatus.data.configured
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+          Email transaksional: <strong>{mailStatus.data.configured ? 'aktif (Resend)' : 'belum dikonfigurasi'}</strong>.
+          {!mailStatus.data.configured && ' Tanpa RESEND_API_KEY, email reset password, tagihan, dan notifikasi tidak dikirim.'}
+        </div>
+      )}
+
       {settings.isLoading ? <Loading /> : settings.isError ? <ErrorState message={errorMessage(settings.error)} onRetry={() => settings.refetch()} /> : (
         <div className="grid gap-5 lg:grid-cols-2">
           <Card>
@@ -91,7 +101,7 @@ export default function SettingsPage() {
           <Card>
             <CardHeader title="Pengingat Otomatis" subtitle="Notifikasi sebelum jatuh tempo." action={<Button size="sm" loading={save.isPending} onClick={() => save.mutate({ key: 'reminder', value: { invoice_h: Number(reminder.invoice_h), kontrak_h: Number(reminder.kontrak_h) } })}>Simpan</Button>} />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <Field label="Tagihan (jam sebelum)"><Input type="number" value={reminder.invoice_h} onChange={(event) => setReminder((prev) => ({ ...prev, invoice_h: event.target.value }))} /></Field>
+              <Field label="Tagihan (hari sebelum)"><Input type="number" value={reminder.invoice_h} onChange={(event) => setReminder((prev) => ({ ...prev, invoice_h: event.target.value }))} /></Field>
               <Field label="Kontrak (hari sebelum)"><Input type="number" value={reminder.kontrak_h} onChange={(event) => setReminder((prev) => ({ ...prev, kontrak_h: event.target.value }))} /></Field>
             </div>
           </Card>

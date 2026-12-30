@@ -65,14 +65,17 @@ export function isoDate(value: Date): string {
   return value.toISOString().slice(0, 10)
 }
 
-export async function nextNumber(table: string, column: string, prefix: string, ownerID = ''): Promise<string> {
+const numberSequences: Record<string, string> = {
+  invoices: 'invoice_number_seq',
+  contracts: 'contract_number_seq',
+  tickets: 'ticket_number_seq',
+}
+
+/** Nomor dari sequence Postgres: aman untuk request bersamaan. */
+export async function nextNumber(table: string, prefix: string): Promise<string> {
   const { scalar } = await import('./db')
-  const args: unknown[] = [`${prefix}%`]
-  let sql = `SELECT count(*) FROM ${table} WHERE ${column} LIKE $1`
-  if (ownerID) {
-    sql += ` AND owner_id = $2`
-    args.push(ownerID)
-  }
-  const count = Number((await scalar<number>(sql, args)) ?? 0)
-  return `${prefix}${String(count + 1).padStart(4, '0')}`
+  const sequence = numberSequences[table]
+  if (!sequence) throw new Error(`Sequence nomor tidak dikenal: ${table}`)
+  const value = Number((await scalar<number>(`SELECT nextval($1)`, [sequence])) ?? 0)
+  return `${prefix}${String(value).padStart(4, '0')}`
 }

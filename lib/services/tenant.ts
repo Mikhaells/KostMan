@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { config } from '@/lib/server/config'
-import { decrypt, encrypt, hashPassword, sha256 } from '@/lib/server/crypto'
+import { decrypt, encrypt, hashPassword, randomPassword, sha256 } from '@/lib/server/crypto'
 import { exec, query, queryOne, scalar, withTx } from '@/lib/server/db'
 import { badRequest, internal, notFound, toError, type Paginated, type Pagination } from '@/lib/server/http'
 import { json, optional, scopeOwner, statusOrDefault, validEmail, validateNIK, validatePassword, validatePhone } from '@/lib/server/util'
@@ -87,11 +87,15 @@ export async function createTenant(input: any, ownerID: string): Promise<any> {
   const encrypted = encrypt(nik, config.encryptionKey)
   const status = statusOrDefault(input?.status, allowedTenantStatus, 'aktif')
 
+  let passwordSementara = ''
+
   return withTx(async (tx) => {
     let userID: string | null = null
 
     if (input?.buat_akun_portal) {
-      const password = String(input.password ?? '') || 'Kos12345'
+      const supplied = String(input.password ?? '')
+      const password = supplied || randomPassword()
+      if (!supplied) passwordSementara = password
       validatePassword(password)
       const hash = await hashPassword(password)
 
@@ -106,6 +110,9 @@ export async function createTenant(input: any, ownerID: string): Promise<any> {
       }
       if (!created) throw internal('Gagal membuat akun user')
       userID = created.id
+      if (passwordSementara) {
+        await tx.exec(`UPDATE users SET password_rotation_required=TRUE WHERE id=$1`, [userID])
+      }
     }
 
     let tenant: any
@@ -135,7 +142,9 @@ export async function createTenant(input: any, ownerID: string): Promise<any> {
       throw toError(error, 'Email atau NIK sudah terdaftar')
     }
     if (!tenant) throw internal('Gagal menyimpan penyewa')
-    return decryptNik(tenant)
+    const result = decryptNik(tenant)
+    if (passwordSementara) (result as any).password_sementara = passwordSementara
+    return result
   })
 }
 
@@ -202,11 +211,14 @@ export async function tenantHistory(tenantID: string, ownerID: string): Promise<
   return query(`${sql} ORDER BY c.tanggal_mulai DESC`, args)
 }
 
-export async function ensurePortalUser(tenantID: string, password: string, ownerID: string): Promise<string> {
+export async function ensurePortalUser(
+  tenantID: string, password: string, ownerID: string,
+): Promise<{ user_id: string; password_sementara?: string }> {
   const tenant = await getTenant(tenantID, ownerID)
-  if (tenant.user_id) return String(tenant.user_id)
+  if (tenant.user_id) return { user_id: String(tenant.user_id) }
 
-  const plain = password || 'Kos12345'
+  const supplied = String(password ?? '')
+  const plain = supplied || randomPassword()
   validatePassword(plain)
   const hash = await hashPassword(plain)
   const uid = randomUUID()
@@ -219,6 +231,9 @@ export async function ensurePortalUser(tenantID: string, password: string, owner
   } catch (error) {
     throw toError(error, 'Email sudah terdaftar sebagai user')
   }
+  if (!supplied) {
+    await exec(`UPDATE users SET password_rotation_required=TRUE WHERE id=$1`, [uid])
+  }
   await exec(`UPDATE tenants SET user_id=$1 WHERE id=$2`, [uid, tenantID])
-  return uid
+  return supplied ? { user_id: uid } : { user_id: uid, password_sementara: plain }
 }

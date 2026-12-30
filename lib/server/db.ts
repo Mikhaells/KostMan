@@ -4,6 +4,7 @@ import { config } from './config'
 import { encrypt, hashPassword, sha256 } from './crypto'
 import { SCHEMA_SQL } from './schema'
 import { OWNER_SCOPE_SQL } from './schema-owner'
+import { FIXES_SQL } from './schema-fix'
 
 // Go's BIGINT/NUMERIC come back as strings by default; the UI expects numbers.
 types.setTypeParser(20, (value) => Number(value))
@@ -15,7 +16,7 @@ export const pool = new Pool({
   max: 5,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 15_000,
-  ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+  ssl: useSsl ? { rejectUnauthorized: true } : undefined,
 })
 
 export interface Tx {
@@ -108,6 +109,13 @@ async function prepare(): Promise<void> {
         await client.query(`INSERT INTO kosman_schema_migrations (name) VALUES ('000002_owner_scope')`)
         await client.query('COMMIT')
       }
+      const fixes = await client.query(`SELECT 1 FROM kosman_schema_migrations WHERE name='000003_fixes'`)
+      if (!fixes.rowCount) {
+        await client.query('BEGIN')
+        await client.query(FIXES_SQL)
+        await client.query(`INSERT INTO kosman_schema_migrations (name) VALUES ('000003_fixes')`)
+        await client.query('COMMIT')
+      }
       await seedIfEmpty(client)
     } finally {
       await client.query('SELECT pg_advisory_unlock(74319028374652)')
@@ -123,7 +131,14 @@ async function seedIfEmpty(client: PoolClient): Promise<void> {
   const count = await client.query('SELECT count(*)::int AS n FROM users')
   if (Number(count.rows[0]?.n ?? 0) > 0) return
 
-  const hash = await hashPassword('Admin123')
+  // Data contoh hanya untuk lokal. Di produksi, seed hanya jalan bila
+  // SEED_PASSWORD diisi secara sadar oleh operator.
+  const seedPassword = process.env.SEED_PASSWORD || ''
+  if (process.env.NODE_ENV === 'production' && !seedPassword) {
+    console.warn('[seed] dilewati di produksi tanpa SEED_PASSWORD; daftar owner lewat /auth/register')
+    return
+  }
+  const hash = await hashPassword(seedPassword || 'Admin123')
   const ownerID = randomUUID()
   const managerID = randomUUID()
   const tenantUsers = [randomUUID(), randomUUID(), randomUUID()]

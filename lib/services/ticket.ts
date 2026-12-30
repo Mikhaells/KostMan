@@ -61,7 +61,7 @@ export async function createTicket(userID: string, input: any, ownerID: string):
   const prefix = `TKT-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}-`
   let number: string
   try {
-    number = await nextNumber('tickets', 'nomor_tiket', prefix, ownerID)
+    number = await nextNumber('tickets', prefix)
   } catch (error) {
     throw internal(errorMessage(error))
   }

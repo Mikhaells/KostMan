@@ -168,7 +168,7 @@ export function Badge({ children, tone = 'slate', className }: { children: React
 const statusTones: Record<string, Tone> = {
   aktif: 'green', dibayar: 'green', verified: 'green', resolved: 'green', closed: 'green', terisi: 'green',
   nonaktif: 'slate', selesai: 'slate', batal: 'slate', dibatalkan: 'slate', draft: 'slate', closed_ticket: 'slate',
-  terkirim: 'blue', in_progress: 'blue', diperpjang: 'blue', dipercepat: 'blue', diperdpanjang: 'blue', diperpanjang: 'blue',
+  terkirim: 'blue', in_progress: 'blue', dipercepat: 'blue', diperpanjang: 'blue',
   kosong: 'blue', pending: 'amber', sebagian: 'amber', maintenance: 'amber', reserved: 'amber', sedang: 'amber',
   terlambat: 'red', rejected: 'red', urgent: 'red', tinggi: 'red', open: 'red',
   rendah: 'slate', sedang_: 'violet', lainnya: 'violet', furniture: 'violet',
@@ -180,7 +180,7 @@ export function StatusBadge({ status }: { status: string }) {
     terkirim: 'Terkirim', draft: 'Draft', batal: 'Dibatalkan', maintenance: 'Maintenance',
     kosong: 'Kosong', terisi: 'Terisi', reserved: 'Reserved', open: 'Open', resolved: 'Resolved',
     closed: 'Closed', pending: 'Menunggu', verified: 'Terverifikasi', rejected: 'Ditolak',
-    diperaspanjang: 'Diperpanjang', selesai: 'Selesai',
+    diperpanjang: 'Diperpanjang', selesai: 'Selesai',
   }
   const tone = statusTones[status] ?? 'slate'
   return <Badge tone={tone}>{label[status] ?? status}</Badge>
@@ -216,7 +216,7 @@ export function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div data-lenis-prevent className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-6 py-4">{footer}</div>}
       </div>
     </div>

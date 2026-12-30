@@ -33,15 +33,22 @@ export function noContent() {
   return new NextResponse(null, { status: 204 })
 }
 
+const genericServerError = 'Terjadi kesalahan pada server'
+
 export function fail(error: unknown) {
   if (error instanceof ApiError) {
+    const isProduction = process.env.NODE_ENV === 'production'
+    const message = isProduction && error.status >= 500 ? genericServerError : error.message
+    if (error.status >= 500) console.error('[api]', error)
     return NextResponse.json(
-      { success: false, message: error.message, error: error.message, code: error.code },
+      { success: false, message, error: message, code: error.code },
       { status: error.status },
     )
   }
-  const message = error instanceof Error ? error.message : 'Terjadi kesalahan tak terduga'
   console.error('[api]', error)
+  const message = process.env.NODE_ENV === 'production'
+    ? genericServerError
+    : error instanceof Error ? error.message : 'Terjadi kesalahan tak terduga'
   return NextResponse.json(
     { success: false, message, error: message, code: 'INTERNAL_ERROR' },
     { status: 500 },

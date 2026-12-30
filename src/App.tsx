@@ -4,7 +4,7 @@ import AppShell from './components/layout/AppShell'
 import { api } from './lib/api'
 import { useAuthStore } from './store/auth'
 import type { Role, User } from './types'
-import { ForgotPasswordPage, ResetPasswordPage } from './features/auth/PasswordPages'
+import { ChangePasswordPage, ForgotPasswordPage, ResetPasswordPage } from './features/auth/PasswordPages'
 import LoginPage from './features/auth/LoginPage'
 import RegisterPage from './features/auth/RegisterPage'
 import DashboardPage from './features/dashboard/DashboardPage'
@@ -34,6 +34,9 @@ function ProtectedRoute({ allow }: { allow?: Role[] }) {
   const location = useLocation()
 
   if (!token) return <Navigate to="/login" state={{ from: location.pathname }} replace />
+  if (user?.password_rotation_required && location.pathname !== '/ganti-password') {
+    return <Navigate to="/ganti-password" replace />
+  }
   if (allow && user && !allow.includes(user.role)) return <Navigate to={homeFor(user.role)} replace />
   return <Outlet />
 }
@@ -81,6 +84,7 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnlyRoute><ResetPasswordPage /></PublicOnlyRoute>} />
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/ganti-password" element={<ChangePasswordPage />} />
         <Route element={<AppShell />}>
           <Route element={<ProtectedRoute allow={['owner', 'super_admin']} />}>
             <Route path="/dashboard" element={<DashboardPage />} />

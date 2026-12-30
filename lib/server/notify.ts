@@ -50,9 +50,14 @@ async function queryOneUserId(tenantId: string): Promise<string | null> {
   return rows[0]?.user_id || null
 }
 
+/** Dipakai UI/DEPLOY untuk memberi tahu apakah email benar-benar bisa dikirim. */
+export function mailConfigured(): boolean {
+  return Boolean(config.resendApiKey && config.smtpFrom)
+}
+
 /** Resend HTTPS API works on Vercel; silently no-ops when not configured. */
 export async function sendMail(to: string, subject: string, html: string): Promise<void> {
-  if (!config.resendApiKey || !to) return
+  if (!mailConfigured() || !to) return
   try {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',

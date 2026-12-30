@@ -61,10 +61,15 @@ export default function TenantsPage() {
   const save = useMutation({
     mutationFn: () => {
       const payload = { ...form }
-      return editing ? api.put<Tenant>(`/tenants/${editing.id}`, payload) : api.post<Tenant>('/tenants', payload)
+      return editing
+        ? api.put<Tenant>(`/tenants/${editing.id}`, payload)
+        : api.post<Tenant & { password_sementara?: string }>('/tenants', payload)
     },
-    onSuccess: () => {
-      toast(editing ? 'Data penyewa diperbarui' : 'Penyewa ditambahkan')
+    onSuccess: (data) => {
+      const sementara = (data as Tenant & { password_sementara?: string }).password_sementara
+      toast(sementara
+        ? `Password sementara: ${sementara} (wajib diganti saat login pertama)`
+        : editing ? 'Data penyewa diperbarui' : 'Penyewa ditambahkan')
       setModalOpen(false)
       queryClient.invalidateQueries({ queryKey: ['tenants'] })
     },
@@ -78,9 +83,11 @@ export default function TenantsPage() {
   })
 
   const createPortal = useMutation({
-    mutationFn: () => api.post<{ user_id: string; message: string }>(`/tenants/${portalTenant!.id}/portal-user`, { password: portalPassword || undefined }),
+    mutationFn: () => api.post<{ user_id: string; password_sementara?: string; message: string }>(`/tenants/${portalTenant!.id}/portal-user`, { password: portalPassword || undefined }),
     onSuccess: (data) => {
-      toast(data.message || 'Akun portal dibuat')
+      toast(data.password_sementara
+        ? `Password sementara: ${data.password_sementara} (wajib diganti saat login pertama)`
+        : data.message || 'Akun portal dibuat')
       setPortalTenant(null)
       setPortalPassword('')
       queryClient.invalidateQueries({ queryKey: ['tenants'] })
@@ -190,7 +197,7 @@ export default function TenantsPage() {
                 </label>
               </div>
               {form.buat_akun_portal && (
-                <Field label="Password portal" hint="Kosongkan untuk password default"><PasswordInput value={form.password} onChange={(event) => set('password', event.target.value)} /></Field>
+                <Field label="Password portal" hint="Kosongkan untuk membuat password sementara acak"><PasswordInput value={form.password} onChange={(event) => set('password', event.target.value)} /></Field>
               )}
             </>
           )}
@@ -228,7 +235,7 @@ export default function TenantsPage() {
         size="sm"
         footer={<><Button variant="outline" onClick={() => setPortalTenant(null)}>Batal</Button><Button loading={createPortal.isPending} onClick={() => createPortal.mutate()}>Buat Akun</Button></>}
       >
-        <Field label="Password" hint="Kosongkan untuk menggunakan password default"><PasswordInput value={portalPassword} onChange={(event) => setPortalPassword(event.target.value)} /></Field>
+        <Field label="Password" hint="Kosongkan untuk membuat password sementara acak"><PasswordInput value={portalPassword} onChange={(event) => setPortalPassword(event.target.value)} /></Field>
       </Modal>
     </>
   )

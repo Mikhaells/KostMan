@@ -112,6 +112,11 @@ async function reportTable(
   ownerID: string,
 ): Promise<{ table: ReportTable; title: string }> {
   const t: ReportTable = { Headers: [], Rows: [] }
+  /** Tambah filter tanggal ke query dinamis sambil menjaga nomor parameter. */
+  const dateFilter = (column: string, params: unknown[]): string => {
+    params.push(from, to)
+    return ` AND ${column} BETWEEN $${params.length - 1}::date AND $${params.length}::date`
+  }
 
   switch (kind) {
     case 'pendapatan': {
@@ -139,6 +144,7 @@ async function reportTable(
         sql += ` AND r.owner_id=$${params.length + 1}`
         params.push(ownerID)
       }
+      sql += dateFilter('r.created_at::date', params)
       sql += ` ORDER BY p.nama, r.nomor`
       const rows = await query(sql, params)
       t.Rows = rows.map(cells)
@@ -146,6 +152,8 @@ async function reportTable(
     }
     case 'tunggakan': {
       t.Headers = ['Invoice', 'Penyewa', 'Jatuh Tempo', 'Total', 'Umur (hari)', 'Aging', 'Status']
+      const params: unknown[] = [uuidArg(propertyID)]
+      if (ownerID) params.push(ownerID)
       const rows = await query(
         `SELECT i.nomor_invoice, tn.nama_lengkap, i.tanggal_jatuh_tempo, i.total,
            (now()::date - i.tanggal_jatuh_tempo) AS umur,
@@ -155,14 +163,17 @@ async function reportTable(
            WHERE i.status IN ('terkirim','terlambat','sebagian')
              AND ($1::uuid IS NULL OR i.properti_id=$1)
              ${ownerID ? 'AND i.owner_id=$2' : ''}
+             ${dateFilter('i.tanggal_jatuh_tempo', params)}
              ORDER BY i.tanggal_jatuh_tempo`,
-        ownerID ? [uuidArg(propertyID), ownerID] : [uuidArg(propertyID)],
+        params,
       )
       t.Rows = rows.map(cells)
       break
     }
     case 'penyewa': {
       t.Headers = ['Nama', 'Email', 'No HP', 'Status', 'Kontrak Aktif', 'Bergabung']
+      const params: unknown[] = [uuidArg(propertyID)]
+      if (ownerID) params.push(ownerID)
       const rows = await query(
         `SELECT tn.nama_lengkap, tn.email, tn.no_hp, tn.status,
            (SELECT count(*) FROM contracts c JOIN rooms r ON r.id=c.kamar_id
@@ -173,20 +184,24 @@ async function reportTable(
              SELECT 1 FROM contracts c JOIN rooms r ON r.id=c.kamar_id
              WHERE c.penyewa_id=tn.id AND r.properti_id=$1))
            ${ownerID ? 'AND tn.owner_id=$2' : ''}
+           ${dateFilter('tn.created_at::date', params)}
             ORDER BY tn.nama_lengkap`,
-        ownerID ? [uuidArg(propertyID), ownerID] : [uuidArg(propertyID)],
+        params,
       )
       t.Rows = rows.map(cells)
       break
     }
     case 'maintenance': {
       t.Headers = ['Tiket', 'Judul', 'Kategori', 'Prioritas', 'Status', 'Dibuat', 'Selesai']
+      const params: unknown[] = [uuidArg(propertyID)]
+      if (ownerID) params.push(ownerID)
       const rows = await query(
         `SELECT nomor_tiket, judul, kategori, prioritas, status,
            to_char(created_at,'YYYY-MM-DD') AS dibuat, coalesce(to_char(resolved_at,'YYYY-MM-DD'),'-') AS selesai
            FROM tickets WHERE ($1::uuid IS NULL OR properti_id=$1)
-           ${ownerID ? 'AND owner_id=$2' : ''} ORDER BY created_at DESC`,
-        ownerID ? [uuidArg(propertyID), ownerID] : [uuidArg(propertyID)],
+           ${ownerID ? 'AND owner_id=$2' : ''}
+           ${dateFilter('created_at::date', params)} ORDER BY created_at DESC`,
+        params,
       )
       t.Rows = rows.map(cells)
       break

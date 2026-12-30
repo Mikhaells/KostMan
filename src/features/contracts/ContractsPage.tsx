@@ -22,6 +22,8 @@ const makeEmptyForm = (): FormState => ({
   deposit_dibayar: false, catatan: '',
 })
 
+const isRenewal = (contract: Contract) => /^Perpanjangan dari\s+/.test(contract.catatan ?? '')
+
 export default function ContractsPage() {
   const queryClient = useQueryClient()
   const tenants = useTenantOptions()
@@ -76,12 +78,22 @@ export default function ContractsPage() {
   })
 
   const terminate = useMutation({
-    mutationFn: (id: string) => api.post(`/contracts/${id}/terminate`, { status: 'batal', catatan: 'Dibatalkan dari dashboard' }),
-    onSuccess: () => { toast('Kontrak dibatalkan'); setTerminating(null); queryClient.invalidateQueries({ queryKey: ['contracts'] }) },
+    mutationFn: (contract: Contract) => api.post(`/contracts/${contract.id}/terminate`, {
+      status: 'batal',
+      catatan: isRenewal(contract) ? 'Perpanjangan dibatalkan dari dashboard' : 'Dibatalkan dari dashboard',
+    }),
+    onSuccess: (_data, contract) => {
+      toast(isRenewal(contract) ? 'Perpanjangan dibatalkan, kontrak lama aktif kembali' : 'Kontrak dibatalkan')
+      setTerminating(null)
+      queryClient.invalidateQueries({ queryKey: ['contracts'] })
+      queryClient.invalidateQueries({ queryKey: ['rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['tenants'] })
+    },
     onError: (error) => toast(errorMessage(error), 'error'),
   })
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((prev) => ({ ...prev, [key]: value }))
+  const renewal = terminating ? isRenewal(terminating) : false
 
   return (
     <>
@@ -128,7 +140,7 @@ export default function ContractsPage() {
                           {contract.status === 'aktif' && (
                             <>
                               <Button variant="ghost" size="icon" title="Perpanjang" onClick={() => { setEditing(contract); setModalOpen(true) }}><CalendarRange className="h-4 w-4" /></Button>
-                              <Button variant="ghost" size="icon" title="Batalkan" onClick={() => setTerminating(contract)}><Pencil className="h-4 w-4 text-rose-500" /></Button>
+                              <Button variant="ghost" size="icon" title={isRenewal(contract) ? 'Batalkan perpanjangan' : 'Batalkan'} onClick={() => setTerminating(contract)}><Pencil className="h-4 w-4 text-rose-500" /></Button>
                             </>
                           )}
                         </div>
@@ -184,12 +196,14 @@ export default function ContractsPage() {
 
       <ConfirmDialog
         open={Boolean(terminating)}
-        title="Batalkan kontrak?"
-        message={`Kontrak ${terminating?.nomor_kontrak ?? ''} akan dibatalkan. Status kamar akan dikembalikan menjadi kosong.`}
-        confirmLabel="Batalkan Kontrak"
+        title={renewal ? 'Batalkan perpanjangan?' : 'Batalkan kontrak?'}
+        message={renewal
+          ? `Perpanjangan ${terminating?.nomor_kontrak ?? ''} akan dibatalkan. Kontrak sebelumnya aktif kembali dan kamar tetap terisi.`
+          : `Kontrak ${terminating?.nomor_kontrak ?? ''} akan dibatalkan. Status kamar akan dikembalikan menjadi kosong.`}
+        confirmLabel={renewal ? 'Batalkan Perpanjangan' : 'Batalkan Kontrak'}
         loading={terminate.isPending}
         onCancel={() => setTerminating(null)}
-        onConfirm={() => terminating && terminate.mutate(terminating.id)}
+        onConfirm={() => terminating && terminate.mutate(terminating)}
       />
     </>
   )
