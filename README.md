@@ -1,182 +1,182 @@
-# KosMan — Sistem Manajemen Kos & Kontrakan
+# KosMan — Boarding House & Rental Management System
 
-Implementasi lengkap MVP v1.0 sesuai [PRD.md](./PRD.md). Seluruh aplikasi (UI + API + database) ada di root repo ini dan bisa di-deploy gratis ke **Vercel Hobby + Neon** tanpa kartu kredit.
+Complete MVP v1.0 implementation according to [PRD.md](./PRD.md). The entire application (UI + API + database) lives at the root of this repo and can be deployed for free to **Vercel Hobby + Neon** without a credit card.
 
-## Arsitektur
+## Architecture
 
 ```
 .
 ├── app/
-│   ├── [[...slug]]/          SPA shell (semua rute UI)
-│   ├── api/v1/[...path]/     dispatcher ~72 endpoint API
-│   ├── api/cron/[job]/       scheduled job (Vercel Cron)
-│   ├── app-entry.tsx         dynamic import SPA (ssr: false)
+│   ├── [[...slug]]/          SPA shell (all UI routes)
+│   ├── api/v1/[...path]/     dispatcher for ~72 API endpoints
+│   ├── api/cron/[job]/       scheduled jobs (Vercel Cron)
+│   ├── app-entry.tsx         dynamic import of the SPA (ssr: false)
 │   └── spa.tsx               QueryClient + BrowserRouter + App
-├── db/schema.sql             skema Postgres idempoten (sumber)
-├── lib/server/               config, db, JWT, crypto, HTTP, PDF, notifikasi, skema embed
-├── lib/services/             logika bisnis (hasil port dari Go)
-├── src/                      UI React (dipakai ulang dari versi Vite)
-├── public/                   aset statis
-├── .env.example              contoh environment
-├── vercel.json               jadwal cron harian & bulanan
-└── PRD.md                    dokumen produk
+├── db/schema.sql             idempotent Postgres schema (source)
+├── lib/server/               config, db, JWT, crypto, HTTP, PDF, notifications, embedded schema
+├── lib/services/             business logic (ported from Go)
+├── src/                      React UI (reused from the Vite version)
+├── public/                   static assets
+├── .env.example              example environment
+├── vercel.json               daily & monthly cron schedules
+└── PRD.md                    product document
 ```
 
-UI dan API berada di **satu origin**: `/api/v1/...`. Response envelope tetap kompatibel:
+The UI and API are on the **same origin**: `/api/v1/...`. The response envelope remains compatible:
 
 ```json
 { "success": true, "message": "OK", "data": {...}, "meta": {...} }
-{ "success": false, "message": "Pesan error", "error": "Pesan error", "code": "BAD_REQUEST" }
+{ "success": false, "message": "Error message", "error": "Error message", "code": "BAD_REQUEST" }
 ```
 
-## Prasyarat
+## Prerequisites
 
-- Node.js 20+ dan npm
-- PostgreSQL 15+ (lokal) **atau** akun Neon gratis untuk produksi
+- Node.js 20+ and npm
+- PostgreSQL 15+ (local) **or** a free Neon account for production
 
-Tidak perlu Go, Docker, atau kartu kredit untuk menjalankan aplikasi ini.
+No Go, Docker, or credit card is required to run this application.
 
-## Menjalankan lokal
+## Running locally
 
 ```bash
-cp .env.example .env.local      # sesuaikan DATABASE_URL bila perlu
+cp .env.example .env.local      # adjust DATABASE_URL if needed
 npm install
 npm run dev                     # http://localhost:3000
 ```
 
-`DATABASE_URL` lokal default: `postgres://postgres:password@127.0.0.1:5432/kosman?sslmode=disable`.
+Default local `DATABASE_URL`: `postgres://postgres:password@127.0.0.1:5432/kosman?sslmode=disable`.
 
-Skema dan data contoh dibuat **otomatis pada request pertama** (migrasi dengan advisory lock, seed idempoten). Seed dilewati bila tabel `users` sudah berisi data, jadi tidak menimpa database yang sudah dipakai. Skema juga di-embed di `lib/server/schema.ts` supaya tetap bekerja di filesystem serverless Vercel yang read-only.
+The schema and sample data are created **automatically on the first request** (migration with advisory lock, idempotent seed). Seeding is skipped when the `users` table already contains data, so it does not overwrite a database already in use. The schema is also embedded in `lib/server/schema.ts` so it keeps working on Vercel's read-only serverless filesystem.
 
-Login seed (password semua `Admin123`):
+Seed logins (all passwords are `Admin123`):
 
 | Role | Email |
 | :--- | :--- |
 | Owner | `owner@kosman.id` |
 | Manager | `manager@kosman.id` |
-| Penyewa | `penyewa1@kosman.id`, `penyewa2@kosman.id`, `penyewa3@kosman.id` |
+| Tenant | `penyewa1@kosman.id`, `penyewa2@kosman.id`, `penyewa3@kosman.id` |
 
-> **Segera ganti password seed** sebelum dipakai untuk data nyata.
+> **Change the seed passwords immediately** before using the app with real data.
 
-Perintah lain:
+Other commands:
 
 ```bash
 npm run typecheck               # tsc --noEmit
 npm run build                   # next build
-npm start                       # jalankan build produksi di :3000
+npm start                       # run the production build on :3000
 ```
 
-> Script di `package.json` memanggil binary lewat `node ./node_modules/...` secara eksplisit. Ini menghindari masalah shim `.cmd` npm di Windows ketika path folder mengandung karakter `&` (seperti `Sistem Manajemen Kos & Kontrakan`).
+> The scripts in `package.json` invoke binaries explicitly through `node ./node_modules/...`. This avoids npm's `.cmd` shim issue on Windows when the folder path contains an `&` character (such as `Sistem Manajemen Kos & Kontrakan`).
 
-## Deploy gratis: Vercel Hobby + Neon
+## Free deploy: Vercel Hobby + Neon
 
-> Panduan lengkap langkah demi langkah ada di [DEPLOY.md](./DEPLOY.md).
+> A full step-by-step guide is available in [DEPLOY.md](./DEPLOY.md).
 
-### 1. Neon (database, gratis tanpa kartu)
+### 1. Neon (database, free with no card)
 
-1. Daftar di <https://neon.com>, buat project dan database.
-2. Salin connection string pooler dengan `sslmode=require`, misalnya:
+1. Sign up at <https://neon.com>, create a project and database.
+2. Copy the pooled connection string with `sslmode=require`, for example:
    `postgres://<user>:<pass>@<host-pooler>/<db>?sslmode=require`
-3. Tidak perlu menjalankan migrasi manual — aplikasi membuat skema + seed otomatis saat request pertama.
+3. No manual migration is needed — the app creates the schema + seed automatically on the first request.
 
 ### 2. Vercel
 
-1. Push repo ke GitHub (`Mikhaells/KostMan`).
-2. <https://vercel.com/new> → **Import Project** → pilih repo.
-3. **Root Directory = `.` (kosongkan)** karena aplikasi sudah ada di root. Framework terdeteksi sebagai Next.js; build command `npm run build`, output `.next`.
-4. Isi **Environment Variables** (Production + Preview):
+1. Push the repo to GitHub (`Mikhaells/KostMan`).
+2. <https://vercel.com/new> → **Import Project** → select the repo.
+3. **Root Directory = `.` (leave empty)** because the app is already at the root. The framework is detected as Next.js; build command `npm run build`, output `.next`.
+4. Fill in **Environment Variables** (Production + Preview):
 
-| Variable | Nilai |
+| Variable | Value |
 | :--- | :--- |
-| `DATABASE_URL` | connection string Neon di atas |
-| `APP_URL` | `https://<nama-project>.vercel.app` (atau domain kustom) |
-| `JWT_SECRET` | string acak ≥ 32 karakter |
-| `JWT_REFRESH_SECRET` | string acak berbeda ≥ 32 karakter |
-| `ENCRYPTION_KEY` | string acak ketiga ≥ 32 karakter |
-| `CRON_SECRET` | string acak untuk mengamankan endpoint cron |
-| `SMTP_FROM` | `KosMan <noreply@domain-anda.com>` (opsional) |
-| `RESEND_API_KEY` | API key Resend (opsional) |
-| `CLOUDINARY_CLOUD_NAME` | nama cloud Cloudinary (opsional) |
-| `CLOUDINARY_UPLOAD_PRESET` | unsigned upload preset (opsional) |
+| `DATABASE_URL` | Neon connection string above |
+| `APP_URL` | `https://<project-name>.vercel.app` (or custom domain) |
+| `JWT_SECRET` | random string ≥ 32 characters |
+| `JWT_REFRESH_SECRET` | different random string ≥ 32 characters |
+| `ENCRYPTION_KEY` | third random string ≥ 32 characters |
+| `CRON_SECRET` | random string to secure the cron endpoint |
+| `SMTP_FROM` | `KosMan <noreply@your-domain.com>` (optional) |
+| `RESEND_API_KEY` | Resend API key (optional) |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (optional) |
+| `CLOUDINARY_UPLOAD_PRESET` | unsigned upload preset (optional) |
 
-   Buat secret acak di PowerShell:
+   Generate a random secret in PowerShell:
 
    ```powershell
    -join ((1..64) | ForEach-Object { '{0:x2}' -f (Get-Random -Max 256) })
    ```
 
-5. Deploy. Buka URL Vercel, login `owner@kosman.id` / `Admin123`, lalu **ganti password**.
+5. Deploy. Open the Vercel URL, log in with `owner@kosman.id` / `Admin123`, then **change the password**.
 
-### 3. Email & upload (opsional, tetap gratis)
+### 3. Email & upload (optional, still free)
 
-- **Resend** (<https://resend.com>): pakai HTTPS API, cocok untuk serverless. Tanpa `RESEND_API_KEY`, email tidak dikirim tetapi seluruh alur aplikasi tetap berjalan.
-- **Cloudinary** (<https://cloudinary.com>): buat *unsigned upload preset*. Tanpa ini, upload disimpan sebagai **data URL** di database sehingga tetap bekerja di filesystem serverless yang read-only (perhatikan batas ukuran data URL).
-- Ukuran upload dibatasi `MAX_UPLOAD_MB` (default 5 MB).
+- **Resend** (<https://resend.com>): uses the HTTPS API, suitable for serverless. Without `RESEND_API_KEY`, emails are not sent, but the entire app flow still works.
+- **Cloudinary** (<https://cloudinary.com>): create an *unsigned upload preset*. Without this, uploads are stored as **data URLs** in the database so they still work on a read-only serverless filesystem (mind the data URL size limit).
+- Upload size is limited by `MAX_UPLOAD_MB` (default 5 MB).
 
 ### 4. Cron / auto-billing
 
-`vercel.json` mendaftarkan dua scheduled job lewat **Vercel Schedules** (dulu bernama Cron Jobs, tersedia di semua plan termasuk Hobby):
+`vercel.json` registers two scheduled jobs via **Vercel Schedules** (formerly Cron Jobs, available on all plans including Hobby):
 
-| Jadwal (UTC) | Endpoint | Tugas |
+| Schedule (UTC) | Endpoint | Task |
 | :--- | :--- | :--- |
-| `0 0 * * *` | `/api/cron/daily` | tandai tagihan terlambat + denda, selesaikan kontrak expired, reminder H-3, notifikasi kontrak H-7 |
-| `0 0 1 * *` | `/api/cron/monthly` | generate tagihan bulanan untuk kontrak aktif |
+| `0 0 * * *` | `/api/cron/daily` | mark overdue invoices + late fees, finalize expired contracts, H-3 reminders, H-7 contract notifications |
+| `0 0 1 * *` | `/api/cron/monthly` | generate monthly invoices for active contracts |
 
-Vercel mengirim `Authorization: Bearer <CRON_SECRET>`; endpoint menolak request tanpa otorisasi. Untuk uji manual:
+Vercel sends `Authorization: Bearer <CRON_SECRET>`; the endpoint rejects unauthorized requests. For manual testing:
 
 ```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://<nama-project>.vercel.app/api/cron/daily
+curl -H "Authorization: Bearer $CRON_SECRET" https://<project-name>.vercel.app/api/cron/daily
 ```
 
-Tombol **Generate tagihan** di halaman Tagihan juga memanggil fungsi bulanan yang sama secara manual.
+The **Generate tagihan** button on the Tagihan page also calls the same monthly function manually.
 
-### Keterbatasan tier gratis
+### Free tier limitations
 
-- Vercel Hobby dan Neon Free tidak meminta kartu kredit untuk pemakaian personal.
-- Function Vercel bisa cold start beberapa detik setelah idle; Neon compute juga suspend setelah idle (bangun < 1 detik).
-- Resend free biasanya membatasi jumlah email per hari; Cloudinary free punya kuota storage/bandwidth.
-- Neon Free: 1 GB storage dan 100 CU-hours per bulan.
+- Vercel Hobby and Neon Free do not require a credit card for personal use.
+- Vercel Functions can cold-start for a few seconds after being idle; Neon compute also suspends after being idle (wakes in < 1 second).
+- Resend free typically limits the number of emails per day; Cloudinary free has storage/bandwidth quotas.
+- Neon Free: 1 GB storage and 100 CU-hours per month.
 
-## Modul yang tersedia
+## Available modules
 
-| Modul | Fitur utama |
+| Module | Key features |
 | :--- | :--- |
-| Auth & RBAC | register, login, refresh token rotation, reset password, lock 5x gagal, manajemen user |
-| Properti | CRUD, soft delete + restore, foto, fasilitas, status |
-| Kamar | CRUD, harga (snapshot di kontrak), status, unique nomor per properti |
-| Penyewa | CRUD, NIK terenkripsi AES-256-GCM, KTP wajib, akun portal, riwayat sewa |
-| Kontrak | nomor otomatis, perpanjangan, pengakhiran, PDF |
-| Tagihan | invoice otomatis & manual, item tambahan, denda, void, PDF, cron overdue |
-| Pembayaran | bukti transfer, verifikasi/tolak, partial payment, cash manual |
-| Tiket | keluhan penyewa, prioritas, status, resolusi, notifikasi |
-| Dashboard & laporan | KPI, grafik 6 bulan, okupansi, 5 laporan, export XLSX/PDF |
-| Notifikasi | in-app + badge, email via Resend |
-| Pengaturan | rekening bank, aturan denda, template, reminder, branding |
+| Auth & RBAC | registration, login, refresh token rotation, password reset, lockout after 5 failed attempts, user management |
+| Properties | CRUD, soft delete + restore, photos, facilities, status |
+| Rooms | CRUD, pricing (snapshot in contract), status, unique room number per property |
+| Tenants | CRUD, AES-256-GCM encrypted NIK, mandatory KTP, portal account, rental history |
+| Contracts | auto-generated numbers, renewal, termination, PDF |
+| Invoices | automatic & manual invoices, additional items, late fees, void, PDF, overdue cron |
+| Payments | transfer proof, verify/reject, partial payment, manual cash |
+| Tickets | tenant complaints, priority, status, resolution, notifications |
+| Dashboard & reports | KPIs, 6-month chart, occupancy, 5 reports, XLSX/PDF export |
+| Notifications | in-app + badge, email via Resend |
+| Settings | bank accounts, late fee rules, templates, reminders, branding |
 
 ## API
 
-Semua endpoint berada di prefix `/api/v1` (same-origin). Daftar endpoint dapat dilihat dari dispatcher di [`app/api/v1/[...path]/route.ts`](./app/api/v1/[...path]/route.ts).
+All endpoints are under the `/api/v1` prefix (same-origin). The list of endpoints can be seen in the dispatcher at [`app/api/v1/[...path]/route.ts`](./app/api/v1/[...path]/route.ts).
 
-Ringkasan hak akses:
+Access rights summary:
 
 - **Public**: register, login, refresh, forgot/reset password.
-- **Authenticated**: profil, notifikasi, data diri penyewa, tagihan & kontrak sendiri, tiket, upload.
-- **Owner/Manager/Super Admin**: kamar, penyewa, kontrak, tagihan, pembayaran, tiket.
-- **Owner/Super Admin**: properti, user, dashboard, laporan, pengaturan.
+- **Authenticated**: profile, notifications, tenant personal data, own invoices & contracts, tickets, upload.
+- **Owner/Manager/Super Admin**: rooms, tenants, contracts, invoices, payments, tickets.
+- **Owner/Super Admin**: properties, users, dashboard, reports, settings.
 
-Penyewa hanya melihat tagihan/kontrak/tiket miliknya (scoping di service, bukan hanya di UI).
+Tenants only see their own invoices/contracts/tickets (scoped in the service layer, not only in the UI).
 
-## Keamanan
+## Security
 
-- Password bcrypt cost 12; JWT access (default 24 jam) + refresh (7 hari) dengan rotation.
-- Akun terkunci 15 menit setelah 5 kali login gagal.
-- RBAC `super_admin` / `owner` / `manager` / `tenant` dicek di dispatcher **dan** service.
-- NIK dienkripsi AES-256-GCM at-rest; hash NIK tidak dikirim ke klien.
-- Query parametrized, CORS, batas ukuran upload, endpoint cron dilindungi secret.
+- Passwords use bcrypt cost 12; JWT access (default 24 hours) + refresh (7 days) with rotation.
+- Accounts are locked for 15 minutes after 5 failed login attempts.
+- RBAC `super_admin` / `owner` / `manager` / `tenant` is checked in both the dispatcher **and** the service layer.
+- NIK is encrypted at rest with AES-256-GCM; the NIK hash is not sent to the client.
+- Parameterized queries, CORS, upload size limits, cron endpoints protected by a secret.
 
-## Catatan
+## Notes
 
-- Port `3000` dipakai Next.js; port `8081` dulu dipakai backend Go/httpd (folder legacy sudah dihapus).
-- UI tetap bahasa Indonesia dan responsif; seluruh halaman lama dipakai ulang tanpa rewrite.
-- Data URL hasil upload tersimpan di kolom teks; untuk produksi dengan banyak gambar, sebaiknya aktifkan Cloudinary.
-- Migrasi idempoten: `db/schema.sql` aman dijalankan berulang kali.
+- Port `3000` is used by Next.js; port `8081` was previously used by the Go/httpd backend (the legacy folder has been removed).
+- The UI remains in Indonesian and responsive; all old pages are reused without a rewrite.
+- Uploaded data URLs are stored in text columns; for production with many images, it is better to enable Cloudinary.
+- Idempotent migrations: `db/schema.sql` is safe to run repeatedly.
