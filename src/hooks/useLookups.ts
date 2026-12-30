@@ -34,16 +34,10 @@ export function useInvoiceOptions() {
   })
 }
 
-export function useContractOptions(excludeStatus = 'batal') {
+export function useContractOptions() {
   return useQuery({
-    queryKey: ['contracts', 'options', excludeStatus],
-    queryFn: async () => {
-      const result = await apiList<Contract>('/contracts', { limit: 100 })
-      const items = excludeStatus
-        ? result.items.filter((contract) => contract.status !== excludeStatus)
-        : result.items
-      return { items, meta: { ...result.meta, total: items.length } }
-    },
+    queryKey: ['contracts', 'options'],
+    queryFn: () => apiList<Contract>('/contracts', { limit: 100 }),
     staleTime: 60_000,
   })
 }

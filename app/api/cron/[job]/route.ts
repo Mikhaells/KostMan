@@ -1,26 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { assertProductionSecrets } from '@/lib/server/config'
 import { ensureDatabase } from '@/lib/server/db'
 import { fail } from '@/lib/server/http'
 import { notifyAdmins } from '@/lib/server/notify'
 import { generateMonthlyInvoices, markOverdueInvoices, sendDueReminders } from '@/lib/services/billing'
 import { expiringContracts, finalizeExpiredContracts } from '@/lib/services/contract'
-import { getSettingValue, reminderOwners } from '@/lib/services/setting'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /**
- * Dijalankan Vercel Schedules. CRON_SECRET wajib diisi: Vercel mengirim
- * Authorization: Bearer <secret>. User-Agent tidak dipercaya karena bisa dipalsukan.
+ * Dijalankan Vercel Cron (GET, user-agent vercel-cron/1.0).
+ * Set CRON_SECRET di Vercel agar Vercel mengirim Authorization: Bearer <secret>.
+ * Endpoint ini tidak dipakai UI dan menolak request biasa.
  */
 export async function GET(request: NextRequest, { params }: { params: { job: string } }) {
   try {
-    assertProductionSecrets()
     const secret = process.env.CRON_SECRET
     const authorization = request.headers.get('authorization') || ''
-    if (!secret || authorization !== `Bearer ${secret}`) {
+    const userAgent = request.headers.get('user-agent') || ''
+    const authorized = secret
+      ? authorization === `Bearer ${secret}`
+      : userAgent.startsWith('vercel-cron/')
+    if (!authorized) {
       return NextResponse.json({ success: false, code: 'UNAUTHORIZED', message: 'Akses ditolak' }, { status: 401 })
     }
 
@@ -30,15 +32,8 @@ export async function GET(request: NextRequest, { params }: { params: { job: str
     if (job === 'daily') {
       const terlambat = await markOverdueInvoices()
       const kontrakSelesai = await finalizeExpiredContracts()
-      let pengingat = 0
-      const akanBerakhir: any[] = []
-      for (const ownerID of await reminderOwners()) {
-        const reminder = await getSettingValue(ownerID, 'reminder')
-        const invoiceH = Number(reminder?.invoice_h) > 0 ? Number(reminder.invoice_h) : 3
-        const kontrakH = Number(reminder?.kontrak_h) > 0 ? Number(reminder.kontrak_h) : 7
-        pengingat += await sendDueReminders(invoiceH, ownerID)
-        akanBerakhir.push(...await expiringContracts(kontrakH, ownerID))
-      }
+      const pengingat = await sendDueReminders(3)
+      const akanBerakhir = await expiringContracts(7)
       for (const contract of akanBerakhir) {
         await notifyAdmins(
           'Kontrak akan berakhir',

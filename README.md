@@ -130,7 +130,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://<project-name>.vercel.app/a
 
 The **Generate tagihan** button on the Tagihan page also calls the same monthly function manually.
 
-### Keterbatasan tier gratis
+### Free tier limitations
 
 - Vercel Hobby and Neon Free do not require a credit card for personal use.
 - Vercel Functions can cold-start for a few seconds after being idle; Neon compute also suspends after being idle (wakes in < 1 second).
